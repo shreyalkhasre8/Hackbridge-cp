@@ -33,10 +33,21 @@ export default function RegisterPage() {
         year: parseInt(year, 10),
         college_id: collegeId,
       });
-      if (user.role === 'mentor') navigate('/mentor/dashboard');
-      else if (user.role === 'college') navigate('/organizer/dashboard');
-      else if (user.role === 'admin') navigate('/admin');
-      else navigate('/dashboard');
+      
+if (!user?.role) {
+  throw new Error('Registration succeeded, but user role was not returned.');
+}
+
+if (user.role === 'mentor') {
+  navigate('/mentor/dashboard');
+} else if (user.role === 'college') {
+  navigate('/organizer/dashboard');
+} else if (user.role === 'admin') {
+  navigate('/admin');
+} else {
+  navigate('/dashboard');
+}
+
     } catch (err) {
       setError(err.message || 'Registration failed.');
     } finally {

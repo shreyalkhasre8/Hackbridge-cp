@@ -62,16 +62,25 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const register = async (userData) => {
-    const res = await api.auth.register(userData);
-    if (res.success && res.token) {
-      localStorage.setItem('hackbridge_token', res.token);
-      setToken(res.token);
-      setUser(res.user);
-      addToast('Registration complete! Welcome to HackBridge.', 'success');
-      return res.user;
-    }
-  };
+  
+const register = async (userData) => {
+  const res = await api.auth.register(userData);
+
+  if (!res?.success || !res?.token || !res?.user?.role) {
+    throw new Error(
+      res?.message || 'Registration failed. Invalid response from server.'
+    );
+  }
+
+  localStorage.setItem('hackbridge_token', res.token);
+  setToken(res.token);
+  setUser(res.user);
+
+  addToast('Registration complete! Welcome to HackBridge.', 'success');
+
+  return res.user;
+};
+
 
   const demoLogin = async (role = 'student') => {
     try {
