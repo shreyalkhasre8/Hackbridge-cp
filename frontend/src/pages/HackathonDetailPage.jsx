@@ -35,27 +35,35 @@ export default function HackathonDetailPage() {
   const [isCompatModalOpen, setIsCompatModalOpen] = useState(false);
   const [isRegistering, setIsRegistering] = useState(false);
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const res = await api.hackathons.getById(id);
-        if (res.success) setHackathon(res.data);
+  const loadData = async () => {
+    try {
+      const res = await api.hackathons.getById(id);
+      if (res.success) setHackathon(res.data);
 
-        // Fetch user's student teams if student
-        const stuId = user?.profile_id || 'STU0001';
-        const stuRes = await api.students.getById(stuId);
-        if (stuRes.success && stuRes.data.teams) {
+      // Fetch user's student teams if student
+      if (user?.role === 'student') {
+        const stuId = user?.profile_id || 'ST0001';
+        const stuRes = await api.students.getById(stuId).catch(() => null);
+        if (stuRes?.success && stuRes.data.teams?.length > 0) {
           setUserTeams(stuRes.data.teams);
-          if (stuRes.data.teams.length > 0) {
-            setSelectedTeamId(stuRes.data.teams[0].team_id);
-          }
+          setSelectedTeamId(prev => prev || stuRes.data.teams[0].team_id);
+        } else {
+          setUserTeams([]);
+          setSelectedTeamId('T0001');
         }
-      } catch (e) {
-        console.warn('Error loading hackathon details:', e);
-      } finally {
-        setLoading(false);
+      } else {
+        // Show sample team compatibility baseline when unauthenticated or non-student
+        setUserTeams([]);
+        setSelectedTeamId('T0001');
       }
+    } catch (e) {
+      console.warn('Error loading hackathon details:', e);
+    } finally {
+      setLoading(false);
     }
+  };
+
+  useEffect(() => {
     loadData();
   }, [id, user]);
 
@@ -71,18 +79,24 @@ export default function HackathonDetailPage() {
   }, [id, selectedTeamId]);
 
   const handleRegisterTeam = async () => {
-    if (!selectedTeamId) {
-      addToast('Please select or create a team first', 'warning');
+    if (!user) {
+      addToast('Please sign in as a student to register your team.', 'warning');
+      return;
+    }
+    const ownTeamId = userTeams.length > 0 ? selectedTeamId : null;
+    if (!ownTeamId) {
+      addToast('Please create or join a team first before registering.', 'warning');
       return;
     }
     setIsRegistering(true);
     try {
       const res = await api.hackathons.apply(id, {
-        team_id: selectedTeamId,
+        team_id: ownTeamId,
         project_title: `${hackathon.hackathon_name} Innovation Project`,
       });
       if (res.success) {
         addToast('Team successfully registered for the hackathon!', 'success');
+        loadData();
       }
     } catch (err) {
       addToast(err.message || 'Registration failed. Check eligibility rules.', 'danger');

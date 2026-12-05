@@ -7,10 +7,11 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { dataStore } from '../repositories/dataStore.js';
 import { authenticate } from '../middleware/auth.js';
+import { JWT_SECRET } from '../config/security.js';
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'hackbridge_jwt_secret_change_me_in_production_key_2026';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
+const ALLOWED_PUBLIC_ROLES = ['student', 'mentor'];
 
 function generateToken(user) {
   return jwt.sign(
@@ -30,7 +31,18 @@ function generateToken(user) {
 // POST /api/auth/register
 router.post('/register', async (req, res, next) => {
   try {
-    const { name, email, password, role = 'student', college_id, branch, year } = req.body;
+    const {
+      name,
+      email,
+      password,
+      role = 'student',
+      college_id = 'C001',
+      branch,
+      year,
+      specialization = 'Web Development',
+      industry = 'Software Services',
+      years_of_experience = 5,
+    } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({
@@ -39,7 +51,30 @@ router.post('/register', async (req, res, next) => {
       });
     }
 
-    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = String(name).trim();
+    const cleanEmail = String(email).trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address.',
+      });
+    }
+
+    if (String(password).length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 6 characters long.',
+      });
+    }
+
+    const requestedRole = String(role).trim().toLowerCase();
+    if (!ALLOWED_PUBLIC_ROLES.includes(requestedRole)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Public registration is limited to student and mentor accounts.',
+      });
+    }
+
     if (dataStore.users.has(cleanEmail)) {
       return res.status(409).json({
         success: false,
@@ -49,22 +84,24 @@ router.post('/register', async (req, res, next) => {
 
     const password_hash = await bcrypt.hash(password, 10);
     const userId = `USR_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const resolvedCollegeId = dataStore.colleges.has(college_id) ? college_id : 'C001';
+    const collegeInfo = dataStore.colleges.get(resolvedCollegeId);
 
     let profileId = null;
-    if (role === 'student') {
-      profileId = `STU_${Date.now().toString().slice(-4)}`;
-      // Create student entry in data store
+    if (requestedRole === 'student') {
+      profileId = `ST_${Date.now().toString().slice(-7)}`;
       dataStore.students.set(profileId, {
         student_id: profileId,
-        student_name: name,
-        college_id: college_id || 'COL001',
+        student_name: cleanName,
+        college_id: resolvedCollegeId,
         branch: branch || 'Computer Science',
         year: parseInt(year, 10) || 3,
         cgpa: 8.5,
-        city: 'Mumbai',
-        state: 'Maharashtra',
+        city: collegeInfo?.city || 'Pune',
+        state: collegeInfo?.state || 'Maharashtra',
         primary_role: 'Full Stack Developer',
         experience_level: 'Intermediate',
+        interests: '',
         hackathons_participated: 0,
         hackathons_won: 0,
         projects_completed: 0,
@@ -73,16 +110,29 @@ router.post('/register', async (req, res, next) => {
         preferred_team_size: 4,
         availability_hours_per_week: 15,
       });
+      dataStore.markStudentModified(profileId);
+    } else if (requestedRole === 'mentor') {
+      profileId = `M_${Date.now().toString().slice(-7)}`;
+      dataStore.mentors.set(profileId, {
+        mentor_id: profileId,
+        mentor_name: cleanName,
+        specialization,
+        years_of_experience: parseInt(years_of_experience, 10) || 5,
+        industry,
+        max_teams: 3,
+        rating: 4.5,
+      });
+      dataStore.markMentorModified(profileId);
     }
 
     const newUser = {
       user_id: userId,
-      name,
+      name: cleanName,
       email: cleanEmail,
       password_hash,
-      role,
+      role: requestedRole,
       profile_id: profileId,
-      college_id: college_id || (role === 'student' ? 'COL001' : null),
+      college_id: resolvedCollegeId,
       created_at: new Date().toISOString(),
     };
 

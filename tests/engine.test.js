@@ -5,6 +5,9 @@
 
 import test from 'node:test';
 import assert from 'node:assert';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { dataStore } from '../backend/src/repositories/dataStore.js';
 import { calculateCompatibility } from '../backend/src/services/compatibilityEngine.js';
 import { calculateMentorTeamMatch } from '../backend/src/services/mentorMatchingEngine.js';
@@ -12,6 +15,13 @@ import { analyzeTeamCompleteness } from '../backend/src/services/teamFormationEn
 import { ddbmsService } from '../backend/src/services/ddbmsService.js';
 
 test('HackBridge Core Engines Test Suite', async (t) => {
+  const testOpFile = path.join(os.tmpdir(), `hackbridge-engine-op-${process.pid}.json`);
+  process.env.OPERATIONAL_DATA_FILE = testOpFile;
+
+  t.after(() => {
+    try { fs.unlinkSync(testOpFile); } catch {}
+  });
+
   // Initialize data store
   await dataStore.init();
 

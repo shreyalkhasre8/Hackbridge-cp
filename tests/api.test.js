@@ -6,6 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import http from 'http';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import app from '../backend/src/app.js';
 import { dataStore } from '../backend/src/repositories/dataStore.js';
 
@@ -43,6 +46,9 @@ function request(path, options = {}) {
 }
 
 test('HackBridge REST API Integration Tests', async (t) => {
+  const testOpFile = path.join(os.tmpdir(), `hackbridge-api-op-${process.pid}.json`);
+  process.env.OPERATIONAL_DATA_FILE = testOpFile;
+
   await dataStore.init();
 
   await new Promise((resolve) => {
@@ -55,6 +61,7 @@ test('HackBridge REST API Integration Tests', async (t) => {
 
   t.after(() => {
     server.close();
+    try { fs.unlinkSync(testOpFile); } catch {}
   });
 
   await t.test('GET /api/health returns 200 with dataset stats', async () => {

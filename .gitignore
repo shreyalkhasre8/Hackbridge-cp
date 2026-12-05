@@ -10,6 +10,9 @@ backend/.env
 frontend/.env
 *.env.local
 
+# Runtime Mutable State
+data/operational.json
+
 # Production Build
 dist/
 frontend/dist/

@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: hackbridge-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://hackbridge-backend-vaishnavi.onrender.com/api
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

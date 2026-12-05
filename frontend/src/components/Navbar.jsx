@@ -26,11 +26,11 @@ export default function Navbar() {
       backdropFilter: 'blur(10px)',
       borderBottom: '1px solid var(--border-subtle)',
     }}>
-      <div className="container" style={{
+      <div className="container public-navbar-inner" style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        height: '74px',
+        minHeight: '74px',
       }}>
         {/* Logo */}
         <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
@@ -63,7 +63,7 @@ export default function Navbar() {
         </Link>
 
         {/* Navigation Links */}
-        <nav style={{ display: 'flex', alignItems: 'center', gap: '1.75rem' }}>
+        <nav className="public-nav-links" style={{ display: 'flex', alignItems: 'center', gap: '1.75rem' }}>
           <Link to="/hackathons" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.925rem', fontWeight: 600, color: 'var(--text-primary)' }}>
             <Compass size={16} color="var(--color-olive-600)" />
             <span>Hackathons</span>
@@ -144,7 +144,7 @@ export default function Navbar() {
                       onMouseEnter={(e) => e.target.style.background = 'var(--color-bg-warm)'}
                       onMouseLeave={(e) => e.target.style.background = 'none'}
                     >
-                      🎓 Student (Aarav Patel)
+                      🎓 Student (Nisha Menon)
                     </button>
                     <button
                       onClick={() => handleDemo('mentor')}
@@ -152,7 +152,7 @@ export default function Navbar() {
                       onMouseEnter={(e) => e.target.style.background = 'var(--color-bg-warm)'}
                       onMouseLeave={(e) => e.target.style.background = 'none'}
                     >
-                      👨‍🏫 Mentor (Dr. Vikram)
+                      👨‍🏫 Mentor (Aarav Gupta)
                     </button>
                     <button
                       onClick={() => handleDemo('college')}

@@ -65,7 +65,10 @@ export default function LandingPage() {
 
   const handleQuickStart = async (role = 'student') => {
     await demoLogin(role);
-    navigate('/dashboard');
+    if (role === 'mentor') navigate('/mentor/dashboard');
+    else if (role === 'college' || role === 'organizer') navigate('/organizer/dashboard');
+    else if (role === 'admin') navigate('/admin');
+    else navigate('/dashboard');
   };
 
   return (

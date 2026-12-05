@@ -9,6 +9,16 @@
 
 import { dataStore } from '../repositories/dataStore.js';
 
+/**
+ * Normalize mentor skill proficiency onto [0, 1].
+ * Dataset mentor_skills.csv stores integer ratings on a 1-10 scale.
+ */
+function normalizeProficiency(score) {
+  const num = Number(score) || 0;
+  if (num <= 0) return 0;
+  return num > 1 ? Math.min(1, num / 10) : Math.min(1, num);
+}
+
 export function calculateMentorTeamMatch(mentorId, teamId) {
   const mentor = dataStore.mentors.get(mentorId);
   const team = dataStore.teams.get(teamId);
@@ -33,7 +43,7 @@ export function calculateMentorTeamMatch(mentorId, teamId) {
   for (const req of requiredSkills) {
     const weight = req.importance_weight || 1.0;
     totalReqWeight += weight;
-    const prof = mentorSkillMap.get(req.skill_id) || 0; // 0 to 1
+    const prof = normalizeProficiency(mentorSkillMap.get(req.skill_id) || 0);
     weightedProfSum += prof * weight;
     skillMatches.push({
       skill_id: req.skill_id,
@@ -48,16 +58,18 @@ export function calculateMentorTeamMatch(mentorId, teamId) {
   if (totalReqWeight > 0) {
     skillProfPercentage = Math.round((weightedProfSum / totalReqWeight) * 10000) / 100;
   } else if (mentorSkills.length > 0) {
-    const avgProf = mentorSkills.reduce((acc, s) => acc + s.proficiency_score, 0) / mentorSkills.length;
+    const avgProf = mentorSkills.reduce((acc, s) => acc + normalizeProficiency(s.proficiency_score), 0) / mentorSkills.length;
     skillProfPercentage = Math.round(avgProf * 10000) / 100;
   }
 
   // 2. DOMAIN FIT (25%)
   const targetDomain = hackathon ? hackathon.domain : '';
-  const isExactDomain =
+  const isExactDomain = Boolean(
     targetDomain &&
-    mentor.specialization.toLowerCase().includes(targetDomain.toLowerCase()) ||
-    targetDomain.toLowerCase().includes(mentor.specialization.toLowerCase());
+    mentor.specialization &&
+    (mentor.specialization.toLowerCase().includes(targetDomain.toLowerCase()) ||
+      targetDomain.toLowerCase().includes(mentor.specialization.toLowerCase()))
+  );
 
   const domainFit = isExactDomain ? 100 : 20;
 

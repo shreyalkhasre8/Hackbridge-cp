@@ -4,7 +4,7 @@
 
 import { Router } from 'express';
 import { dataStore } from '../repositories/dataStore.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, authorize } from '../middleware/auth.js';
 import { calculateMentorTeamMatch } from '../services/mentorMatchingEngine.js';
 
 const router = Router();
@@ -93,9 +93,17 @@ router.get('/:id', (req, res) => {
   if (!mentor) return res.status(404).json({ success: false, message: 'Mentor not found' });
 
   const skills = dataStore.mentorSkills.get(mentor.mentor_id) || [];
-  const assigned = Array.from(dataStore.teamMentorMapping.values())
-    .flat()
-    .filter(mapping => mapping.mentor_id === mentor.mentor_id);
+  const assigned = [];
+  for (const [teamId, mappings] of dataStore.teamMentorMapping.entries()) {
+    for (const mapping of mappings) {
+      if (mapping.mentor_id === mentor.mentor_id) {
+        assigned.push({
+          ...mapping,
+          team_id: mapping.team_id || teamId,
+        });
+      }
+    }
+  }
 
   const assignedTeams = assigned.map(a => {
     const team = dataStore.teams.get(a.team_id);
@@ -157,7 +165,7 @@ router.get('/match/:teamId', (req, res) => {
 });
 
 // POST /api/mentors/:id/request (Submit mentorship request)
-router.post('/:id/request', authenticate, (req, res) => {
+router.post('/:id/request', authenticate, authorize(['student', 'admin']), (req, res) => {
   const mentor = dataStore.mentors.get(req.params.id);
   if (!mentor) return res.status(404).json({ success: false, message: 'Mentor not found' });
 
@@ -166,6 +174,18 @@ router.post('/:id/request', authenticate, (req, res) => {
 
   const team = dataStore.teams.get(team_id);
   if (!team) return res.status(404).json({ success: false, message: 'Team not found.' });
+
+  // Verify student belongs to this team (unless admin)
+  const members = dataStore.teamMembers.get(team.team_id) || [];
+  const isMemberOrLeader =
+    team.leader_student_id === req.user.profile_id ||
+    members.some(m => m.student_id === req.user.profile_id && m.join_status === 'Accepted');
+  if (req.user.role !== 'admin' && !isMemberOrLeader) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: Only members or leaders of this team can request mentorship for it.',
+    });
+  }
 
   // Check capacity
   const matchInfo = calculateMentorTeamMatch(mentor.mentor_id, team.team_id);
@@ -221,10 +241,22 @@ router.post('/:id/request', authenticate, (req, res) => {
 });
 
 // POST /api/mentors/requests/:requestId/decision
-router.post('/requests/:requestId/decision', authenticate, (req, res) => {
+router.post('/requests/:requestId/decision', authenticate, authorize(['mentor', 'admin']), (req, res) => {
   const { decision } = req.body; // 'accepted' | 'rejected'
+  if (!['accepted', 'rejected'].includes(decision)) {
+    return res.status(400).json({ success: false, message: 'Decision must be "accepted" or "rejected".' });
+  }
+
   const request = dataStore.mentorshipRequests.find(r => r.id === req.params.requestId);
   if (!request) return res.status(404).json({ success: false, message: 'Request not found' });
+
+  // Verify mentor owns this request (unless admin)
+  if (req.user.role !== 'admin' && req.user.profile_id !== request.mentor_id) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: Only the requested mentor can accept or decline this request.',
+    });
+  }
 
   const mentor = dataStore.mentors.get(request.mentor_id);
   const team = dataStore.teams.get(request.team_id);
@@ -246,9 +278,11 @@ router.post('/requests/:requestId/decision', authenticate, (req, res) => {
       dataStore.teamMentorMapping.set(team.team_id, []);
     }
     dataStore.teamMentorMapping.get(team.team_id).push({
+      team_id: team.team_id,
       mentor_id: mentor.mentor_id,
       mentor_team_match_score: match.match_score,
     });
+    dataStore.markTeamMentorModified(team.team_id);
   } else {
     request.status = 'rejected';
   }

@@ -4,14 +4,22 @@
 
 import { Router } from 'express';
 import { dataStore } from '../repositories/dataStore.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, authorize } from '../middleware/auth.js';
 import { matchStudentToPool } from '../services/teamFormationEngine.js';
 
 const router = Router();
 
 // POST /api/matching-pool/join
-router.post('/join', authenticate, (req, res) => {
-  const studentId = req.body.student_id || req.user.profile_id || 'STU0001';
+router.post('/join', authenticate, authorize(['student', 'admin']), (req, res) => {
+  if (req.user.role !== 'admin' && req.body.student_id && req.body.student_id !== req.user.profile_id) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: Cannot join matching pool on behalf of another student.',
+    });
+  }
+  const studentId = req.user.role === 'admin' && req.body.student_id
+    ? req.body.student_id
+    : (req.user.profile_id || 'ST0001');
   const {
     hackathon_id,
     preferred_role = 'Frontend Developer',
@@ -55,8 +63,16 @@ router.post('/join', authenticate, (req, res) => {
 });
 
 // POST /api/matching-pool/leave
-router.post('/leave', authenticate, (req, res) => {
-  const studentId = req.body.student_id || req.user.profile_id;
+router.post('/leave', authenticate, authorize(['student', 'admin']), (req, res) => {
+  if (req.user.role !== 'admin' && req.body.student_id && req.body.student_id !== req.user.profile_id) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: Cannot modify matching pool status for another student.',
+    });
+  }
+  const studentId = req.user.role === 'admin' && req.body.student_id
+    ? req.body.student_id
+    : (req.user.profile_id || 'ST0001');
   if (!studentId || !dataStore.matchingPool.has(studentId)) {
     return res.status(404).json({ success: false, message: 'Not currently in matching pool' });
   }

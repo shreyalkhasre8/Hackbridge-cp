@@ -25,17 +25,6 @@ router.get('/', authenticate, (req, res) => {
   });
 });
 
-// PUT /api/notifications/:id/read
-router.put('/:id/read', authenticate, (req, res) => {
-  const notif = dataStore.notifications.find(n => n.id === req.params.id);
-  if (!notif) return res.status(404).json({ success: false, message: 'Notification not found' });
-
-  notif.is_read = 1;
-  dataStore.persistOperationalData();
-
-  res.json({ success: true, message: 'Marked as read', data: notif });
-});
-
 // PUT /api/notifications/read-all
 router.put('/read-all', authenticate, (req, res) => {
   const userId = req.user.profile_id || req.user.user_id;
@@ -49,6 +38,25 @@ router.put('/read-all', authenticate, (req, res) => {
   dataStore.persistOperationalData();
 
   res.json({ success: true, message: 'All notifications marked as read.' });
+});
+
+// PUT /api/notifications/:id/read
+router.put('/:id/read', authenticate, (req, res) => {
+  const notif = dataStore.notifications.find(n => n.id === req.params.id);
+  if (!notif) return res.status(404).json({ success: false, message: 'Notification not found' });
+
+  const isOwner = notif.user_id === req.user.profile_id || notif.user_id === req.user.user_id;
+  if (req.user.role !== 'admin' && !isOwner) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: Cannot mark another user notification as read.',
+    });
+  }
+
+  notif.is_read = 1;
+  dataStore.persistOperationalData();
+
+  res.json({ success: true, message: 'Marked as read', data: notif });
 });
 
 export default router;

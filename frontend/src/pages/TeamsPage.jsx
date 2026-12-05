@@ -78,7 +78,7 @@ export default function TeamsPage() {
       const res = await api.teams.create({
         team_name: newTeamName,
         hackathon_id: selectedHackathonId,
-        leader_student_id: user?.profile_id || 'STU0001',
+        leader_student_id: user?.profile_id || 'ST0001',
         target_role: targetRole,
       });
       if (res.success) {

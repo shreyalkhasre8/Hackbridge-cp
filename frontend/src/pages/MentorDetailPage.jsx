@@ -23,8 +23,10 @@ export default function MentorDetailPage() {
   const { user, addToast } = useAuth();
   const [mentor, setMentor] = useState(null);
   const [matchInfo, setMatchInfo] = useState(null);
+  const [userTeams, setUserTeams] = useState([]);
+  const [selectedTeamId, setSelectedTeamId] = useState('T0001');
   const [loading, setLoading] = useState(true);
-  const [requestMsg, setRequestMsg] = useState('We would appreciate your mentorship on our hackathon architecture.');
+  const [requestMsg] = useState('We would appreciate your mentorship on our hackathon architecture.');
   const [requesting, setRequesting] = useState(false);
 
   useEffect(() => {
@@ -33,11 +35,13 @@ export default function MentorDetailPage() {
         const res = await api.mentors.getById(id);
         if (res.success) setMentor(res.data);
 
-        // Fetch match for sample team
-        const matchRes = await api.mentors.getMatchForTeam('TEAM0001');
-        if (matchRes.success) {
-          const thisMatch = matchRes.data.find(m => m.mentor_id === id);
-          if (thisMatch) setMatchInfo(thisMatch);
+        if (user?.role === 'student') {
+          const stuId = user?.profile_id || 'ST0001';
+          const stuRes = await api.students.getById(stuId).catch(() => null);
+          if (stuRes?.success && stuRes.data?.teams?.length > 0) {
+            setUserTeams(stuRes.data.teams);
+            setSelectedTeamId(stuRes.data.teams[0].team_id);
+          }
         }
       } catch (e) {
         console.warn('Error loading mentor details:', e);
@@ -46,13 +50,39 @@ export default function MentorDetailPage() {
       }
     }
     loadData();
-  }, [id]);
+  }, [id, user]);
+
+  useEffect(() => {
+    if (!id || !selectedTeamId) return;
+    api.mentors.getMatchForTeam(selectedTeamId)
+      .then(matchRes => {
+        if (matchRes.success) {
+          const thisMatch = matchRes.data.find(m => m.mentor_id === id);
+          if (thisMatch) {
+            setMatchInfo(thisMatch);
+          } else {
+            setMatchInfo(null);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [id, selectedTeamId]);
 
   const handleRequest = async () => {
+    if (!user) {
+      addToast('Please sign in as a student to request mentorship.', 'warning');
+      return;
+    }
+    const targetTeam = userTeams.length > 0 ? selectedTeamId : null;
+    if (!targetTeam) {
+      addToast('Please create or join a team before requesting mentorship.', 'warning');
+      return;
+    }
+
     setRequesting(true);
     try {
       const res = await api.mentors.requestMentorship(id, {
-        team_id: 'TEAM0001',
+        team_id: targetTeam,
         message: requestMsg,
       });
       if (res.success) {
@@ -149,6 +179,21 @@ export default function MentorDetailPage() {
             <span className="badge badge-olive">Formula 65/25/10</span>
           </div>
 
+          {userTeams.length > 0 && (
+            <div className="form-group">
+              <label className="form-label">Evaluate With Your Team</label>
+              <select
+                className="form-select"
+                value={selectedTeamId}
+                onChange={(e) => setSelectedTeamId(e.target.value)}
+              >
+                {userTeams.map(t => (
+                  <option key={t.team_id} value={t.team_id}>{t.team_name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {matchInfo ? (
             <div>
               <div style={{
@@ -196,8 +241,18 @@ export default function MentorDetailPage() {
               </button>
             </div>
           ) : (
-            <div style={{ textAlign: 'center', padding: '1.5rem 0', color: 'var(--text-muted)', fontSize: '0.875rem' }}>
-              Select a team to calculate exact mentor-team compatibility.
+            <div>
+              <div style={{ textAlign: 'center', padding: '1rem 0', color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '1rem' }}>
+                This mentor is ranked outside the top 15 matches for team {selectedTeamId}, or select one of your active teams to view fit details.
+              </div>
+              <button
+                className="btn btn-primary btn-lg"
+                style={{ width: '100%' }}
+                onClick={handleRequest}
+                disabled={!mentor.is_available || requesting}
+              >
+                {requesting ? 'Sending...' : 'Request Guidance For My Team'}
+              </button>
             </div>
           )}
         </div>
@@ -220,7 +275,9 @@ export default function MentorDetailPage() {
                 }}
               >
                 <span style={{ fontWeight: 600 }}>{s.skill_name}</span>
-                <span className="badge badge-olive">Proficiency: {(s.proficiency_score * 100).toFixed(0)}%</span>
+                <span className="badge badge-olive">
+                  Proficiency: {(s.proficiency_score > 1 ? Math.min(100, s.proficiency_score * 10) : s.proficiency_score * 100).toFixed(0)}%
+                </span>
               </div>
             ))}
           </div>

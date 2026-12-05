@@ -60,14 +60,16 @@ export default function MentorsPage() {
   useEffect(() => {
     fetchMentors();
     // Load student teams
-    const stuId = user?.profile_id || 'STU0001';
-    api.students.getById(stuId).then(res => {
-      if (res.success && res.data.teams) {
-        setUserTeams(res.data.teams);
-        if (res.data.teams.length > 0) setSelectedTeamId(res.data.teams[0].team_id);
-      }
-    }).catch(() => {});
-  }, [page, specialization, availableOnly]);
+    if (user?.role === 'student') {
+      const stuId = user?.profile_id || 'ST0001';
+      api.students.getById(stuId).then(res => {
+        if (res.success && res.data.teams) {
+          setUserTeams(res.data.teams);
+          if (res.data.teams.length > 0) setSelectedTeamId(res.data.teams[0].team_id);
+        }
+      }).catch(() => {});
+    }
+  }, [page, specialization, availableOnly, user]);
 
   const handleOpenRequest = (mentor) => {
     setSelectedMentor(mentor);
@@ -133,12 +135,21 @@ export default function MentorsPage() {
               onChange={(e) => { setSpecialization(e.target.value); setPage(1); }}
             >
               <option value="">All Specializations</option>
-              <option value="Artificial Intelligence">AI & Deep Learning</option>
-              <option value="Cloud Computing">Cloud & Distributed Systems</option>
-              <option value="Full Stack Development">Full Stack Engineering</option>
-              <option value="Blockchain Technology">Blockchain & Web3</option>
+              <option value="AI/ML">AI/ML</option>
+              <option value="Web Development">Web Development</option>
+              <option value="FinTech">FinTech</option>
+              <option value="HealthTech">HealthTech</option>
+              <option value="EdTech">EdTech</option>
+              <option value="Blockchain">Blockchain</option>
               <option value="Cybersecurity">Cybersecurity</option>
+              <option value="Cloud Computing">Cloud Computing</option>
               <option value="Data Science">Data Science</option>
+              <option value="IoT">IoT</option>
+              <option value="Smart Cities">Smart Cities</option>
+              <option value="Agriculture">Agriculture</option>
+              <option value="Sustainability">Sustainability</option>
+              <option value="Social Impact">Social Impact</option>
+              <option value="Open Innovation">Open Innovation</option>
             </select>
           </div>
 

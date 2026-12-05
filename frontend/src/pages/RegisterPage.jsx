@@ -130,8 +130,6 @@ export default function RegisterPage() {
               >
                 <option value="student">Student Innovator</option>
                 <option value="mentor">Industry / Faculty Mentor</option>
-                <option value="college">College Hackathon Organizer</option>
-                <option value="admin">Platform Administrator</option>
               </select>
             </div>
 

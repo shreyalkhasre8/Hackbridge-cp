@@ -4,8 +4,7 @@
  */
 
 import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'hackbridge_jwt_secret_change_me_in_production_key_2026';
+import { JWT_SECRET } from '../config/security.js';
 
 export function authenticate(req, res, next) {
   const authHeader = req.headers.authorization;

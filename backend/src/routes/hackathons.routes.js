@@ -122,7 +122,7 @@ router.post('/', authenticate, authorize(['college', 'admin']), (req, res) => {
     mode = 'Online',
     city = 'Mumbai',
     state = 'Maharashtra',
-    domain = 'Artificial Intelligence',
+    domain = 'AI/ML',
     difficulty_level = 'Intermediate',
     team_min_size = 2,
     team_max_size = 5,
@@ -173,8 +173,10 @@ router.post('/', authenticate, authorize(['college', 'admin']), (req, res) => {
         importance_weight: parseFloat(s.importance_weight) || 1.0,
       }))
     );
+    dataStore.markHackathonSkillsModified(hackathonId);
   }
 
+  dataStore.markHackathonModified(hackathonId);
   dataStore.persistOperationalData();
 
   res.status(201).json({
@@ -222,7 +224,7 @@ router.post('/:id/announcements', authenticate, authorize(['college', 'admin']),
 });
 
 // POST /api/hackathons/:id/apply (Team Registration)
-router.post('/:id/apply', authenticate, (req, res) => {
+router.post('/:id/apply', authenticate, authorize(['student', 'admin']), (req, res) => {
   const { team_id, project_title } = req.body;
   if (!team_id) {
     return res.status(400).json({ success: false, message: 'Team ID is required.' });
@@ -233,6 +235,28 @@ router.post('/:id/apply', authenticate, (req, res) => {
 
   if (!team || !hackathon) {
     return res.status(404).json({ success: false, message: 'Team or hackathon not found.' });
+  }
+
+  const members = dataStore.teamMembers.get(team.team_id) || [];
+  const isMemberOrLeader =
+    team.leader_student_id === req.user.profile_id ||
+    members.some(m => m.student_id === req.user.profile_id && m.join_status === 'Accepted');
+
+  if (req.user.role !== 'admin' && !isMemberOrLeader) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: Only a member or leader of this team can register it for a hackathon.',
+    });
+  }
+
+  const duplicate = dataStore.hackathonApplications.find(
+    a => a.hackathon_id === hackathon.hackathon_id && a.team_id === team.team_id
+  );
+  if (duplicate) {
+    return res.status(409).json({
+      success: false,
+      message: 'This team is already registered for this hackathon.',
+    });
   }
 
   // Evaluate Eligibility
@@ -260,6 +284,7 @@ router.post('/:id/apply', authenticate, (req, res) => {
   team.team_status = 'Registered';
   team.hackathon_id = hackathon.hackathon_id;
   dataStore.teams.set(team.team_id, team);
+  dataStore.markTeamModified(team.team_id);
 
   dataStore.persistOperationalData();
 

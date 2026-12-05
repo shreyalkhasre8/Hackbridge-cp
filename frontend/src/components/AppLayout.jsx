@@ -93,8 +93,17 @@ export default function AppLayout() {
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', backgroundColor: 'var(--color-bg-canvas)' }}>
+      {/* Mobile Drawer Overlay */}
+      {sidebarOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Sidebar Navigation */}
-      <aside style={{
+      <aside className={`app-sidebar ${sidebarOpen ? 'is-open' : ''}`} style={{
         width: '260px',
         backgroundColor: 'var(--color-olive-900)',
         color: '#FFFFFF',
@@ -111,28 +120,39 @@ export default function AppLayout() {
           padding: '1.5rem',
           display: 'flex',
           alignItems: 'center',
+          justifyContent: 'space-between',
           gap: '0.65rem',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
         }}>
-          <div style={{
-            width: '34px',
-            height: '34px',
-            borderRadius: 'var(--radius-sm)',
-            backgroundColor: 'var(--color-olive-700)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-            <Sparkles size={18} color="var(--color-accent-400)" />
-          </div>
-          <div>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.35rem', fontWeight: 700, color: '#FFFFFF' }}>
-              Hack<span style={{ color: 'var(--color-accent-400)' }}>Bridge</span>
-            </span>
-            <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-olive-300)' }}>
-              {user?.role?.toUpperCase()} PORTAL
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <div style={{
+              width: '34px',
+              height: '34px',
+              borderRadius: 'var(--radius-sm)',
+              backgroundColor: 'var(--color-olive-700)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}>
+              <Sparkles size={18} color="var(--color-accent-400)" />
+            </div>
+            <div>
+              <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.35rem', fontWeight: 700, color: '#FFFFFF' }}>
+                Hack<span style={{ color: 'var(--color-accent-400)' }}>Bridge</span>
+              </span>
+              <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-olive-300)' }}>
+                {user?.role?.toUpperCase()} PORTAL
+              </div>
             </div>
           </div>
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close navigation menu"
+          >
+            <X size={18} />
+          </button>
         </div>
 
         {/* Links */}
@@ -144,6 +164,7 @@ export default function AppLayout() {
               <Link
                 key={item.path}
                 to={item.path}
+                onClick={() => setSidebarOpen(false)}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -205,21 +226,31 @@ export default function AppLayout() {
       {/* Main Content Area */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         {/* Top Header */}
-        <header style={{
-          height: '70px',
+        <header className="app-header" style={{
+          minHeight: '70px',
           backgroundColor: '#FFFFFF',
           borderBottom: '1px solid var(--border-subtle)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '0 2rem',
+          padding: '0.5rem 1.5rem',
           position: 'sticky',
           top: 0,
           zIndex: 40,
+          gap: '0.75rem',
+          flexWrap: 'wrap',
         }}>
           {/* Quick Persona Switcher Chip Bar */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          <div className="persona-switcher" style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open navigation menu"
+            >
+              <Menu size={20} />
+            </button>
+            <span className="persona-label" style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               Switch Persona:
             </span>
             <button

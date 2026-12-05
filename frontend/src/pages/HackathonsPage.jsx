@@ -5,6 +5,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import CompatibilityBadge from '../components/CompatibilityBadge';
 import CompatibilityModal from '../components/CompatibilityModal';
 import {
@@ -21,7 +22,10 @@ import {
 } from 'lucide-react';
 
 export default function HackathonsPage() {
+  const { user } = useAuth();
   const [hackathons, setHackathons] = useState([]);
+  const [activeTeamId, setActiveTeamId] = useState('T0001');
+  const [activeTeamName, setActiveTeamName] = useState('Byte Crafters 001');
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [domain, setDomain] = useState('');
@@ -62,6 +66,19 @@ export default function HackathonsPage() {
     fetchHackathons();
   }, [page, domain, mode, difficulty, upcomingOnly]);
 
+  useEffect(() => {
+    if (user?.role === 'student' && user?.profile_id) {
+      api.students.getById(user.profile_id)
+        .then(res => {
+          if (res.success && res.data.teams?.length > 0) {
+            setActiveTeamId(res.data.teams[0].team_id);
+            setActiveTeamName(res.data.teams[0].team_name);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [user]);
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setPage(1);
@@ -70,7 +87,7 @@ export default function HackathonsPage() {
 
   const handleOpenCompat = async (hack) => {
     try {
-      const res = await api.hackathons.getCompatibility(hack.hackathon_id, 'TEAM0001');
+      const res = await api.hackathons.getCompatibility(hack.hackathon_id, activeTeamId);
       if (res.success) {
         setSelectedCompatData(res.data);
         setSelectedHackName(hack.hackathon_name);
@@ -119,12 +136,20 @@ export default function HackathonsPage() {
               onChange={(e) => { setDomain(e.target.value); setPage(1); }}
             >
               <option value="">All Domains</option>
-              <option value="Artificial Intelligence">AI & Machine Learning</option>
-              <option value="Web3 & Blockchain">Web3 & Blockchain</option>
+              <option value="AI/ML">AI/ML</option>
+              <option value="Web Development">Web Development</option>
               <option value="FinTech">FinTech</option>
-              <option value="Healthcare">Healthcare Tech</option>
+              <option value="HealthTech">HealthTech</option>
+              <option value="EdTech">EdTech</option>
+              <option value="Blockchain">Blockchain</option>
               <option value="Cybersecurity">Cybersecurity</option>
-              <option value="IoT & Smart Cities">IoT & Smart Cities</option>
+              <option value="Cloud Computing">Cloud Computing</option>
+              <option value="Data Science">Data Science</option>
+              <option value="IoT">IoT</option>
+              <option value="Smart Cities">Smart Cities</option>
+              <option value="Agriculture">Agriculture</option>
+              <option value="Sustainability">Sustainability</option>
+              <option value="Social Impact">Social Impact</option>
               <option value="Open Innovation">Open Innovation</option>
             </select>
           </div>
@@ -303,6 +328,7 @@ export default function HackathonsPage() {
         onClose={() => setIsCompatModalOpen(false)}
         data={selectedCompatData}
         hackathonName={selectedHackName}
+        teamName={activeTeamName}
       />
     </div>
   );

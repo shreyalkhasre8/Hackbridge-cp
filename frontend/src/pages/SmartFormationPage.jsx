@@ -35,7 +35,7 @@ export default function SmartFormationPage() {
   const [interests, setInterests] = useState('AI Ethics, Distributed Systems, FinTech UI');
   const [joining, setJoining] = useState(false);
 
-  const studentId = user?.profile_id || 'STU0001';
+  const studentId = user?.profile_id || 'ST0001';
 
   const checkStatus = async () => {
     try {

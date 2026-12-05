@@ -25,7 +25,7 @@ export default function MentorDashboard() {
 
   const fetchMentorData = async () => {
     try {
-      const mentorId = user?.profile_id || 'MEN001';
+      const mentorId = user?.profile_id || 'M001';
       const res = await api.mentors.getById(mentorId);
       if (res.success) {
         setMentor(res.data);

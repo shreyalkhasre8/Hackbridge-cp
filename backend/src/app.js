@@ -5,6 +5,7 @@
 import express from 'express';
 import cors from 'cors';
 import { getDbStatus } from './config/db.js';
+import { isOriginAllowed } from './config/security.js';
 import { dataStore } from './repositories/dataStore.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
@@ -24,7 +25,12 @@ const app = express();
 
 // Middleware
 app.use(cors({
-  origin: '*',
+  origin(origin, callback) {
+    if (isOriginAllowed(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`Origin "${origin}" is not allowed by CORS policy.`));
+  },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
@@ -59,6 +65,7 @@ app.get('/api/health', (req, res) => {
       compatibility_records: dataStore.teamCompatibility.size,
     },
     database: dbStatus,
+    storage_mode: dbStatus.connected ? 'mysql_hybrid' : 'csv_in_memory_json',
     timestamp: new Date().toISOString(),
   });
 });

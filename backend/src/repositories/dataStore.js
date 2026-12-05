@@ -13,7 +13,13 @@ import bcrypt from 'bcryptjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, '../../../data/raw');
-const OP_DATA_FILE = path.resolve(__dirname, '../../../data/operational.json');
+const DEFAULT_OP_DATA_FILE = path.resolve(__dirname, '../../../data/operational.json');
+
+function getOpDataFile() {
+  return process.env.OPERATIONAL_DATA_FILE
+    ? path.resolve(process.env.OPERATIONAL_DATA_FILE)
+    : DEFAULT_OP_DATA_FILE;
+}
 
 function parseCsvLine(line) {
   const result = [];
@@ -100,6 +106,53 @@ class DataStore {
     this.announcements = [];
     this.matchingPool = new Map(); // student_id -> pool entry
     this.auditLogs = [];
+
+    // Dirty tracking for relational entities modified or created at runtime
+    this.modifiedStudentIds = new Set();
+    this.modifiedStudentSkillIds = new Set();
+    this.modifiedProjectIds = new Set();
+    this.modifiedMentorIds = new Set();
+    this.modifiedTeamIds = new Set();
+    this.modifiedTeamMemberIds = new Set();
+    this.modifiedHackathonIds = new Set();
+    this.modifiedHackathonSkillIds = new Set();
+    this.modifiedTeamMentorIds = new Set();
+  }
+
+  markStudentModified(studentId) {
+    if (studentId) this.modifiedStudentIds.add(studentId);
+  }
+
+  markStudentSkillsModified(studentId) {
+    if (studentId) this.modifiedStudentSkillIds.add(studentId);
+  }
+
+  markProjectModified(studentId) {
+    if (studentId) this.modifiedProjectIds.add(studentId);
+  }
+
+  markMentorModified(mentorId) {
+    if (mentorId) this.modifiedMentorIds.add(mentorId);
+  }
+
+  markTeamModified(teamId) {
+    if (teamId) this.modifiedTeamIds.add(teamId);
+  }
+
+  markTeamMemberModified(teamId) {
+    if (teamId) this.modifiedTeamMemberIds.add(teamId);
+  }
+
+  markHackathonModified(hackathonId) {
+    if (hackathonId) this.modifiedHackathonIds.add(hackathonId);
+  }
+
+  markHackathonSkillsModified(hackathonId) {
+    if (hackathonId) this.modifiedHackathonSkillIds.add(hackathonId);
+  }
+
+  markTeamMentorModified(teamId) {
+    if (teamId) this.modifiedTeamMentorIds.add(teamId);
   }
 
   async init() {
@@ -246,6 +299,7 @@ class DataStore {
         this.teamMentorMapping.set(tm.team_id, []);
       }
       this.teamMentorMapping.get(tm.team_id).push({
+        team_id: tm.team_id,
         mentor_id: tm.mentor_id,
         mentor_team_match_score: parseFloat(tm.mentor_team_match_score),
       });
@@ -298,11 +352,46 @@ class DataStore {
     `);
   }
 
+  normalizeLegacyIds() {
+    const idMap = {
+      STU0001: 'ST0001',
+      MEN001: 'M001',
+      COL001: 'C001',
+      TEAM0001: 'T0001',
+      HACK001: 'H001',
+      HACK002: 'H002',
+      HACK005: 'H005',
+    };
+
+    for (const u of this.users.values()) {
+      if (idMap[u.profile_id]) u.profile_id = idMap[u.profile_id];
+      if (idMap[u.college_id]) u.college_id = idMap[u.college_id];
+      if (u.user_id === 'USR_STUDENT_01') {
+        const stuName = this.students.get(u.profile_id)?.student_name;
+        if (stuName) u.name = stuName;
+      }
+      if (u.user_id === 'USR_MENTOR_01') {
+        const mentorName = this.mentors.get(u.profile_id)?.mentor_name;
+        if (mentorName) u.name = mentorName;
+      }
+    }
+
+    for (const ann of this.announcements) {
+      if (idMap[ann.hackathon_id]) ann.hackathon_id = idMap[ann.hackathon_id];
+    }
+
+    for (const notif of this.notifications) {
+      if (notif.link === '/teams/TEAM0001') notif.link = '/teams/T0001';
+      if (notif.link === '/hackathons/HACK001') notif.link = '/hackathons/H001';
+    }
+  }
+
   async seedOperationalData() {
-    // Check if operational.json exists
-    if (fs.existsSync(OP_DATA_FILE)) {
+    // Load persisted operational state if operational.json exists
+    const opDataFile = getOpDataFile();
+    if (fs.existsSync(opDataFile)) {
       try {
-        const raw = fs.readFileSync(OP_DATA_FILE, 'utf-8');
+        const raw = fs.readFileSync(opDataFile, 'utf-8');
         const parsed = JSON.parse(raw);
         if (parsed.users) {
           for (const u of parsed.users) this.users.set(u.email, u);
@@ -317,35 +406,89 @@ class DataStore {
           for (const m of parsed.matchingPool) this.matchingPool.set(m.student_id, m);
         }
         if (parsed.auditLogs) this.auditLogs = parsed.auditLogs;
+
+        if (parsed.operationalStudents) {
+          for (const [id, stu] of Object.entries(parsed.operationalStudents)) {
+            this.students.set(id, stu);
+            this.modifiedStudentIds.add(id);
+          }
+        }
+        if (parsed.operationalStudentSkills) {
+          for (const [id, skills] of Object.entries(parsed.operationalStudentSkills)) {
+            this.studentSkills.set(id, skills);
+            this.modifiedStudentSkillIds.add(id);
+          }
+        }
+        if (parsed.operationalProjects) {
+          for (const [id, proj] of Object.entries(parsed.operationalProjects)) {
+            this.projects.set(id, proj);
+            this.modifiedProjectIds.add(id);
+          }
+        }
+        if (parsed.operationalMentors) {
+          for (const [id, m] of Object.entries(parsed.operationalMentors)) {
+            this.mentors.set(id, m);
+            this.modifiedMentorIds.add(id);
+          }
+        }
+        if (parsed.operationalTeams) {
+          for (const [id, t] of Object.entries(parsed.operationalTeams)) {
+            this.teams.set(id, t);
+            this.modifiedTeamIds.add(id);
+          }
+        }
+        if (parsed.operationalTeamMembers) {
+          for (const [id, members] of Object.entries(parsed.operationalTeamMembers)) {
+            this.teamMembers.set(id, members);
+            this.modifiedTeamMemberIds.add(id);
+          }
+        }
+        if (parsed.operationalHackathons) {
+          for (const [id, h] of Object.entries(parsed.operationalHackathons)) {
+            this.hackathons.set(id, h);
+            this.modifiedHackathonIds.add(id);
+          }
+        }
+        if (parsed.operationalHackathonSkills) {
+          for (const [id, skills] of Object.entries(parsed.operationalHackathonSkills)) {
+            this.hackathonRequiredSkills.set(id, skills);
+            this.modifiedHackathonSkillIds.add(id);
+          }
+        }
+        if (parsed.operationalTeamMentorMappings) {
+          for (const [id, mappings] of Object.entries(parsed.operationalTeamMentorMappings)) {
+            this.teamMentorMapping.set(id, mappings.map(m => ({ ...m, team_id: m.team_id || id })));
+            this.modifiedTeamMentorIds.add(id);
+          }
+        }
       } catch (e) {
         console.warn('[DataStore] Could not read operational.json, creating fresh seed:', e.message);
       }
     }
 
-    // Ensure Demo Accounts Exist
-    const demoPasswordHash = await bcrypt.hash('Demo@123', 10);
+    // Ensure Demo Accounts Exist with Canonical CSV IDs (ST0001, M001, C001)
+    const demoPassword = process.env.DEMO_PASSWORD || 'Demo@123';
+    const demoPasswordHash = await bcrypt.hash(demoPassword, 10);
 
     const demoUsers = [
       {
         user_id: 'USR_STUDENT_01',
-        name: 'Aarav Patel',
+        name: this.students.get('ST0001')?.student_name || 'Nisha Menon',
         email: 'student@hackbridge.edu',
         password_hash: demoPasswordHash,
         role: 'student',
-        profile_id: 'STU0001',
-        college_id: 'COL001',
-        avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+        profile_id: 'ST0001',
+        college_id: 'C001',
         created_at: new Date().toISOString(),
       },
       {
         user_id: 'USR_MENTOR_01',
-        name: 'Dr. Vikram Malhotra',
+        name: this.mentors.get('M001')?.mentor_name || 'Aarav Gupta',
         email: 'mentor@hackbridge.edu',
         password_hash: demoPasswordHash,
         role: 'mentor',
-        profile_id: 'MEN001',
-        college_id: 'COL001',
-        avatar_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
+        profile_id: 'M001',
+        college_id: 'C001',
         created_at: new Date().toISOString(),
       },
       {
@@ -354,9 +497,8 @@ class DataStore {
         email: 'organizer@hackbridge.edu',
         password_hash: demoPasswordHash,
         role: 'college',
-        profile_id: 'COL001',
-        college_id: 'COL001',
-        avatar_url: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=150',
+        profile_id: 'C001',
+        college_id: 'C001',
         created_at: new Date().toISOString(),
       },
       {
@@ -367,7 +509,6 @@ class DataStore {
         role: 'admin',
         profile_id: 'ADMIN001',
         college_id: null,
-        avatar_url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150',
         created_at: new Date().toISOString(),
       },
     ];
@@ -378,21 +519,21 @@ class DataStore {
       }
     }
 
-    // Seed Initial Announcements if empty
+    // Seed Initial Announcements with canonical CSV hackathon IDs (H001, H002, H005)
     if (this.announcements.length === 0) {
       this.announcements = [
         {
           id: 'ANN001',
-          hackathon_id: 'HACK001',
-          title: 'Smart India AI Sprint: Mentorship Sessions Open',
+          hackathon_id: 'H001',
+          title: 'AI/ML Sprint 001: Mentorship Sessions Open',
           content: 'Verified industry mentors from top tech companies are now accepting team mentorship requests. Connect early to prepare your architecture.',
-          author: 'IIT Bombay Innovation Cell',
+          author: 'Pune Innovation Collective 1',
           pinned: 1,
           created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
         },
         {
           id: 'ANN002',
-          hackathon_id: 'HACK002',
+          hackathon_id: 'H002',
           title: 'Registration Deadline Extended by 48 Hours',
           content: 'Due to overwhelming requests from participating colleges across Karnataka and Maharashtra, team submissions remain open until midnight Friday.',
           author: 'National Hackathon Council',
@@ -401,7 +542,7 @@ class DataStore {
         },
         {
           id: 'ANN003',
-          hackathon_id: 'HACK005',
+          hackathon_id: 'H005',
           title: 'Problem Statements & Evaluation Rubric Published',
           content: 'Tracks include FinTech AI, Healthcare IoT, and Decentralized Identity. Review the submission guidelines and API endpoints in the event brochure.',
           author: 'BITS Pilani Center for Entrepreneurship',
@@ -411,16 +552,16 @@ class DataStore {
       ];
     }
 
-    // Seed notifications for student
+    // Seed notifications for student & mentor with canonical IDs
     if (this.notifications.length === 0) {
       this.notifications = [
         {
           id: 'NOTIF_001',
           user_id: 'USR_STUDENT_01',
           title: 'Team Application Update',
-          message: 'Your application to join "NeuralCraft" for Smart India AI Sprint has been accepted!',
+          message: 'Your application to join "Byte Crafters 001" for AI/ML Sprint 001 has been accepted!',
           type: 'team_accepted',
-          link: '/teams/TEAM0001',
+          link: '/teams/T0001',
           is_read: 0,
           created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
         },
@@ -428,9 +569,9 @@ class DataStore {
           id: 'NOTIF_002',
           user_id: 'USR_STUDENT_01',
           title: 'New High Compatibility Hackathon',
-          message: 'Inter-College Web3 Summit has an 86.4% match with your team skills. Registration closes soon.',
+          message: 'AI/ML Sprint 001 has a strong match with your team skills. Check eligibility details.',
           type: 'hackathon_recommendation',
-          link: '/hackathons/HACK001',
+          link: '/hackathons/H001',
           is_read: 0,
           created_at: new Date(Date.now() - 3600000 * 12).toISOString(),
         },
@@ -438,7 +579,7 @@ class DataStore {
           id: 'NOTIF_003',
           user_id: 'USR_MENTOR_01',
           title: 'New Mentorship Request',
-          message: 'Team "CodeCrafters" requested your guidance for Cloud & Distributed Systems track.',
+          message: 'Team "Byte Crafters 001" requested your guidance for Cloud & Distributed Systems track.',
           type: 'mentorship_request',
           link: '/mentor/dashboard',
           is_read: 0,
@@ -447,11 +588,59 @@ class DataStore {
       ];
     }
 
+    // Normalize any legacy demo IDs (STU0001 -> ST0001, MEN001 -> M001, etc.)
+    this.normalizeLegacyIds();
+
     this.persistOperationalData();
   }
 
   persistOperationalData() {
     try {
+      const operationalStudents = {};
+      for (const id of this.modifiedStudentIds) {
+        if (this.students.has(id)) operationalStudents[id] = this.students.get(id);
+      }
+
+      const operationalStudentSkills = {};
+      for (const id of this.modifiedStudentSkillIds) {
+        if (this.studentSkills.has(id)) operationalStudentSkills[id] = this.studentSkills.get(id);
+      }
+
+      const operationalProjects = {};
+      for (const id of this.modifiedProjectIds) {
+        if (this.projects.has(id)) operationalProjects[id] = this.projects.get(id);
+      }
+
+      const operationalMentors = {};
+      for (const id of this.modifiedMentorIds) {
+        if (this.mentors.has(id)) operationalMentors[id] = this.mentors.get(id);
+      }
+
+      const operationalTeams = {};
+      for (const id of this.modifiedTeamIds) {
+        if (this.teams.has(id)) operationalTeams[id] = this.teams.get(id);
+      }
+
+      const operationalTeamMembers = {};
+      for (const id of this.modifiedTeamMemberIds) {
+        if (this.teamMembers.has(id)) operationalTeamMembers[id] = this.teamMembers.get(id);
+      }
+
+      const operationalHackathons = {};
+      for (const id of this.modifiedHackathonIds) {
+        if (this.hackathons.has(id)) operationalHackathons[id] = this.hackathons.get(id);
+      }
+
+      const operationalHackathonSkills = {};
+      for (const id of this.modifiedHackathonSkillIds) {
+        if (this.hackathonRequiredSkills.has(id)) operationalHackathonSkills[id] = this.hackathonRequiredSkills.get(id);
+      }
+
+      const operationalTeamMentorMappings = {};
+      for (const id of this.modifiedTeamMentorIds) {
+        if (this.teamMentorMapping.has(id)) operationalTeamMentorMappings[id] = this.teamMentorMapping.get(id);
+      }
+
       const data = {
         users: Array.from(this.users.values()),
         teamApplications: this.teamApplications,
@@ -462,8 +651,19 @@ class DataStore {
         announcements: this.announcements,
         matchingPool: Array.from(this.matchingPool.values()),
         auditLogs: this.auditLogs.slice(-500),
+        operationalStudents,
+        operationalStudentSkills,
+        operationalProjects,
+        operationalMentors,
+        operationalTeams,
+        operationalTeamMembers,
+        operationalHackathons,
+        operationalHackathonSkills,
+        operationalTeamMentorMappings,
       };
-      fs.writeFileSync(OP_DATA_FILE, JSON.stringify(data, null, 2), 'utf-8');
+      const opDataFile = getOpDataFile();
+      fs.mkdirSync(path.dirname(opDataFile), { recursive: true });
+      fs.writeFileSync(opDataFile, JSON.stringify(data, null, 2), 'utf-8');
     } catch (e) {
       console.warn('[DataStore] Error saving operational data:', e.message);
     }

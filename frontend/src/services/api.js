@@ -3,7 +3,8 @@
  * Connects to the Express REST API with token authorization & error handling.
  */
 
-const BASE_URL = '/api';
+const rawBaseUrl = import.meta.env.VITE_API_URL || '/api';
+const BASE_URL = rawBaseUrl.replace(/\/+$/, '');
 
 async function request(endpoint, options = {}) {
   const token = localStorage.getItem('hackbridge_token');
@@ -53,6 +54,10 @@ export const api = {
     getById: (id) => request(`/students/${id}`),
     update: (id, data) => request(`/students/${id}`, { method: 'PUT', body: data }),
     getCompleteness: (id) => request(`/students/${id}/completeness`),
+    getSkillsCatalog: () => request('/students/catalog/skills'),
+    addSkill: (id, data) => request(`/students/${id}/skills`, { method: 'POST', body: data }),
+    removeSkill: (id, skillId) => request(`/students/${id}/skills/${skillId}`, { method: 'DELETE' }),
+    addProject: (id, data) => request(`/students/${id}/projects`, { method: 'POST', body: data }),
   },
 
   // Teams

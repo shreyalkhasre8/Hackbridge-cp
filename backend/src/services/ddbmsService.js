@@ -209,14 +209,25 @@ class DdbmsService {
           n => `SELECT s.student_name, t.team_name, h.hackathon_name FROM ${n.database_name}.students s JOIN ${n.database_name}.team_members tm ON s.student_id = tm.student_id JOIN ${n.database_name}.teams t ON tm.team_id = t.team_id JOIN ${n.database_name}.replicated_hackathons h ON t.hackathon_id = h.hackathon_id`
         ).join('\nUNION ALL\n');
 
+        // Build reverse index from student_id -> team memberships because dataStore.teamMembers is keyed by team_id
+        const studentToTeams = new Map();
+        for (const [teamId, members] of dataStore.teamMembers.entries()) {
+          for (const m of members) {
+            if (!studentToTeams.has(m.student_id)) {
+              studentToTeams.set(m.student_id, []);
+            }
+            studentToTeams.get(m.student_id).push({ ...m, team_id: m.team_id || teamId });
+          }
+        }
+
         for (const node of DDBMS_NODES) {
           const students = Array.from(dataStore.students.values())
             .filter(s => s.college_id === node.college_id);
 
-          for (const s of students.slice(0, 10)) {
-            const stuTeams = dataStore.teamMembers.get(s.student_id) || [];
-            if (stuTeams.length > 0) {
-              const team = dataStore.teams.get(stuTeams[0].team_id);
+          for (const s of students) {
+            const stuTeams = studentToTeams.get(s.student_id) || [];
+            for (const membership of stuTeams) {
+              const team = dataStore.teams.get(membership.team_id);
               if (team) {
                 const hackathon = dataStore.hackathons.get(team.hackathon_id);
                 results.push({
@@ -224,7 +235,7 @@ class DdbmsService {
                   node_name: node.college_name,
                   student_name: s.student_name,
                   team_name: team.team_name,
-                  hackathon_name: hackathon?.hackathon_name || 'Hackathon Event',
+                  hackathon_name: hackathon?.hackathon_name || team.hackathon_id,
                 });
               }
             }

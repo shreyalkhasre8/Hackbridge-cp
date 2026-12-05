@@ -55,10 +55,14 @@ export default function TeamDetailPage() {
   }, [id]);
 
   const handleApply = async () => {
+    if (!user) {
+      addToast('Please sign in as a student to apply to join a team.', 'warning');
+      return;
+    }
     setIsApplying(true);
     try {
       const res = await api.teams.apply(id, {
-        student_id: user?.profile_id || 'STU0001',
+        student_id: user?.profile_id || 'ST0001',
         message: applyMessage,
       });
       if (res.success) {

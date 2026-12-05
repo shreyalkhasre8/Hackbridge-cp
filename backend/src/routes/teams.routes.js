@@ -4,7 +4,7 @@
 
 import { Router } from 'express';
 import { dataStore } from '../repositories/dataStore.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, authorize } from '../middleware/auth.js';
 import {
   analyzeTeamCompleteness,
   recommendTeammatesForTeam,
@@ -155,7 +155,7 @@ router.get('/:id', (req, res) => {
 });
 
 // POST /api/teams (Create team)
-router.post('/', authenticate, (req, res) => {
+router.post('/', authenticate, authorize(['student', 'admin']), (req, res) => {
   const { team_name, hackathon_id, leader_student_id, target_role } = req.body;
 
   if (!team_name || !hackathon_id) {
@@ -165,9 +165,22 @@ router.post('/', authenticate, (req, res) => {
     });
   }
 
-  const leaderId = leader_student_id || req.user.profile_id || 'STU0001';
+  if (req.user.role !== 'admin' && leader_student_id && leader_student_id !== req.user.profile_id) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: Cannot create a team on behalf of another student.',
+    });
+  }
+
+  const leaderId = req.user.role === 'admin' && leader_student_id
+    ? leader_student_id
+    : (req.user.profile_id || 'ST0001');
   const leader = dataStore.students.get(leaderId);
   const hackathon = dataStore.hackathons.get(hackathon_id);
+
+  if (!leader) {
+    return res.status(404).json({ success: false, message: 'Student profile not found.' });
+  }
 
   if (!hackathon) {
     return res.status(404).json({ success: false, message: 'Selected hackathon not found.' });
@@ -195,7 +208,7 @@ router.post('/', authenticate, (req, res) => {
   const teamId = `TEAM_${Date.now().toString().slice(-6)}`;
   const newTeam = {
     team_id: teamId,
-    team_name,
+    team_name: String(team_name).trim(),
     leader_student_id: leaderId,
     hackathon_id,
     team_size: 1,
@@ -217,6 +230,8 @@ router.post('/', authenticate, (req, res) => {
     },
   ]);
 
+  dataStore.markTeamModified(teamId);
+  dataStore.markTeamMemberModified(teamId);
   dataStore.persistOperationalData();
 
   res.status(201).json({
@@ -227,15 +242,34 @@ router.post('/', authenticate, (req, res) => {
 });
 
 // POST /api/teams/:id/apply (Join request)
-router.post('/:id/apply', authenticate, (req, res) => {
+router.post('/:id/apply', authenticate, authorize(['student', 'admin']), (req, res) => {
   const team = dataStore.teams.get(req.params.id);
   if (!team) return res.status(404).json({ success: false, message: 'Team not found.' });
 
-  const studentId = req.body.student_id || req.user.profile_id || 'STU0001';
+  if (req.user.role !== 'admin' && req.body.student_id && req.body.student_id !== req.user.profile_id) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: Cannot submit a team application on behalf of another student.',
+    });
+  }
+
+  const studentId = req.user.role === 'admin' && req.body.student_id
+    ? req.body.student_id
+    : (req.user.profile_id || 'ST0001');
   const { message = 'I would love to collaborate with your team!' } = req.body;
 
-  // Check if student already in team
+  // Enforce team max size limit based on target hackathon
+  const hackathon = dataStore.hackathons.get(team.hackathon_id);
   const members = dataStore.teamMembers.get(team.team_id) || [];
+  const acceptedCount = members.filter(m => m.join_status === 'Accepted').length;
+  if (hackathon && acceptedCount >= hackathon.team_max_size) {
+    return res.status(400).json({
+      success: false,
+      message: `This team has already reached the maximum roster limit (${hackathon.team_max_size} members).`,
+    });
+  }
+
+  // Check if student already in team
   if (members.some(m => m.student_id === studentId)) {
     return res.status(400).json({
       success: false,
@@ -287,9 +321,13 @@ router.post('/:id/apply', authenticate, (req, res) => {
 });
 
 // POST /api/teams/:id/applications/:appId/decision
-router.post('/:id/applications/:appId/decision', authenticate, (req, res) => {
+router.post('/:id/applications/:appId/decision', authenticate, authorize(['student', 'admin']), (req, res) => {
   const { decision } = req.body; // 'accepted' | 'rejected'
-  const app = dataStore.teamApplications.find(a => a.id === req.params.appId);
+  if (!['accepted', 'rejected'].includes(decision)) {
+    return res.status(400).json({ success: false, message: 'Decision must be "accepted" or "rejected".' });
+  }
+
+  const app = dataStore.teamApplications.find(a => a.id === req.params.appId && a.team_id === req.params.id);
   if (!app) return res.status(404).json({ success: false, message: 'Application not found.' });
 
   const team = dataStore.teams.get(app.team_id);
@@ -300,23 +338,35 @@ router.post('/:id/applications/:appId/decision', authenticate, (req, res) => {
     return res.status(403).json({ success: false, message: 'Only team leaders can accept or reject applications.' });
   }
 
-  app.status = decision === 'accepted' ? 'accepted' : 'rejected';
-
   if (decision === 'accepted') {
     const rawMembers = dataStore.teamMembers.get(team.team_id) || [];
-    const stu = dataStore.students.get(app.student_id);
+    const acceptedCount = rawMembers.filter(m => m.join_status === 'Accepted').length;
+    const hackathon = dataStore.hackathons.get(team.hackathon_id);
+    if (hackathon && acceptedCount >= hackathon.team_max_size) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot accept: team is already at max capacity (${hackathon.team_max_size}).`,
+      });
+    }
 
-    rawMembers.push({
-      team_id: team.team_id,
-      student_id: app.student_id,
-      assigned_role: stu ? stu.primary_role : 'Developer',
-      join_status: 'Accepted',
-    });
+    const stu = dataStore.students.get(app.student_id);
+    if (!rawMembers.some(m => m.student_id === app.student_id)) {
+      rawMembers.push({
+        team_id: team.team_id,
+        student_id: app.student_id,
+        assigned_role: stu ? stu.primary_role : 'Developer',
+        join_status: 'Accepted',
+      });
+    }
 
     dataStore.teamMembers.set(team.team_id, rawMembers);
     team.team_size = rawMembers.filter(m => m.join_status === 'Accepted').length;
     dataStore.teams.set(team.team_id, team);
+    dataStore.markTeamModified(team.team_id);
+    dataStore.markTeamMemberModified(team.team_id);
   }
+
+  app.status = decision;
 
   // Notify applicant
   dataStore.notifications.push({

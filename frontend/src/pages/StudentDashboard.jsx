@@ -34,7 +34,7 @@ export default function StudentDashboard() {
   useEffect(() => {
     async function loadDashboard() {
       try {
-        const studentId = user?.profile_id || 'STU0001';
+        const studentId = user?.profile_id || 'ST0001';
         const [studentRes, hackRes] = await Promise.all([
           api.students.getById(studentId),
           api.hackathons.getAll({ limit: 4, upcoming_only: true }),
@@ -59,7 +59,7 @@ export default function StudentDashboard() {
 
   const handleOpenCompat = async (hackathonId) => {
     try {
-      const teamId = activeTeams[0]?.team_id || 'TEAM0001';
+      const teamId = activeTeams[0]?.team_id || 'T0001';
       const res = await api.hackathons.getCompatibility(hackathonId, teamId);
       if (res.success) {
         setSelectedCompatData(res.data);
